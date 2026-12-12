@@ -1,0 +1,185 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NT MOB | FC Mobile</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d19;color:#fff;font-family:Arial,sans-serif}
+header{padding:20px;background:#101a2c;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #263c5d}
+.logo{font-size:26px;font-weight:900;color:#39d9ef}
+main{max-width:1000px;margin:auto;padding:20px}
+.hero,.card{background:#121e33;padding:22px;border-radius:15px;margin-bottom:16px;border:1px solid #263c5d}
+h1{font-size:35px;margin:5px 0}
+h2{color:#39d9ef}
+button{background:#3279f6;color:white;border:0;padding:12px 16px;border-radius:8px;font-weight:bold;cursor:pointer;margin:4px}
+input,select,textarea{width:100%;padding:12px;background:#091426;color:white;border:1px solid #345078;border-radius:8px;margin:7px 0}
+label{color:#aabbd3;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+small{color:#9fb0c9}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+td,th{padding:10px;text-align:left;border-bottom:1px solid #2c405f}
+.actions{display:flex;flex-wrap:wrap;gap:6px}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">NT MOB</div>
+<div>FC MOBILE COMMUNITY</div>
+</header>
+<main>
+<section class="hero">
+<small>A SUA COMUNIDADE DE CAMPEONATOS</small>
+<h1>COMPITA. EVOLUA. DOMINE.</h1>
+<p>Crie campeonatos, registre resultados e acompanhe os melhores jogadores.</p>
+<button onclick="mostrarCriacao()">CRIAR CAMPEONATO</button>
+</section>
+
+<section class="grid">
+<div class="card"><small>CAMPEONATOS</small><h2 id="total">0</h2></div>
+<div class="card"><small>PARTICIPANTES</small><h2 id="jogadores">0</h2></div>
+<div class="card"><small>PARTIDAS</small><h2 id="partidas">0</h2></div>
+</section>
+
+<section id="criacao" class="card" hidden>
+<h2>NOVO CAMPEONATO</h2>
+<label>Nome</label>
+<input id="nome" placeholder="NT MOB CUP">
+<label>Formato</label>
+<select id="formato">
+<option value="league">Pontos corridos</option>
+<option value="groups">Grupos + mata-mata (fase inicial)</option>
+<option value="knockout">Mata-mata</option>
+</select>
+<label>Jogadores (um por linha)</label>
+<textarea id="lista" rows="6" placeholder="Jogador 1&#10;Jogador 2&#10;Jogador 3"></textarea>
+<button onclick="criar()">CRIAR</button>
+<button onclick="document.getElementById('criacao').hidden=true">CANCELAR</button>
+</section>
+
+<h2>CAMPEONATOS</h2>
+<div id="campeonatos" class="grid"></div>
+<section id="detalhe"></section>
+</main>
+
+<script>
+const CHAVE="ntmob_campeonatos";
+let campeonatos=JSON.parse(localStorage.getItem(CHAVE)||"[]");
+
+function salvar(){
+ localStorage.setItem(CHAVE,JSON.stringify(campeonatos));
+ atualizar();
+}
+function mostrarCriacao(){
+ document.getElementById("criacao").hidden=false;
+}
+function misturar(lista){
+ return [...lista].sort(()=>Math.random()-.5);
+}
+function gerarPartidas(jogadores){
+ let lista=[...jogadores];
+ if(lista.length%2)lista.push("FOLGA");
+ let partidas=[];
+ for(let r=0;r<lista.length-1;r++){
+  for(let i=0;i<lista.length/2;i++){
+   let a=lista[i],b=lista[lista.length-1-i];
+   if(a!=="FOLGA"&&b!=="FOLGA")
+    partidas.push({a,b,ga:null,gb:null});
+  }
+  lista.splice(1,0,lista.pop());
+ }
+ return partidas;
+}
+function criar(){
+ let nome=document.getElementById("nome").value.trim();
+ let jogadores=[...new Set(document.getElementById("lista").value.split("\n").map(x=>x.trim()).filter(Boolean))];
+ let formato=document.getElementById("formato").value;
+ if(!nome||jogadores.length<2){alert("Informe o nome e pelo menos dois jogadores.");return}
+ campeonatos.push({
+  id:Date.now(),nome,formato,jogadores,
+  partidas:gerarPartidas(jogadores)
+ });
+ document.getElementById("nome").value="";
+ document.getElementById("lista").value="";
+ document.getElementById("criacao").hidden=true;
+ salvar();
+}
+function atualizar(){
+ document.getElementById("total").textContent=campeonatos.length;
+ document.getElementById("jogadores").textContent=campeonatos.reduce((n,c)=>n+c.jogadores.length,0);
+ document.getElementById("partidas").textContent=campeonatos.reduce((n,c)=>n+c.partidas.length,0);
+ document.getElementById("campeonatos").innerHTML=campeonatos.map(c=>`
+ <article class="card">
+ <small>${c.formato.toUpperCase()}</small>
+ <h2>${escapar(c.nome)}</h2>
+ <p>${c.jogadores.length} participantes</p>
+ <button onclick="abrir(${c.id})">ABRIR</button>
+ <button onclick="excluir(${c.id})">EXCLUIR</button>
+ </article>`).join("")||"<p>Nenhum campeonato criado.</p>";
+}
+function escapar(s){
+ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function excluir(id){
+ if(confirm("Excluir este campeonato?")){
+  campeonatos=campeonatos.filter(c=>c.id!==id);
+  salvar();
+  document.getElementById("detalhe").innerHTML="";
+ }
+}
+function abrir(id){
+ let c=campeonatos.find(x=>x.id===id);
+ let stats=c.jogadores.map(nome=>({nome,pontos:0,v:0,e:0,d:0,gp:0,gc:0}));
+ c.partidas.forEach(p=>{
+  if(p.ga===null)return;
+  let a=stats.find(x=>x.nome===p.a),b=stats.find(x=>x.nome===p.b);
+  a.gp+=p.ga;a.gc+=p.gb;b.gp+=p.gb;b.gc+=p.ga;
+  if(p.ga>p.gb){a.pontos+=3;a.v++;b.d++}
+  else if(p.ga<p.gb){b.pontos+=3;b.v++;a.d++}
+  else{a.pontos++;b.pontos++;a.e++;b.e++}
+ });
+ stats.sort((a,b)=>b.pontos-a.pontos||(b.gp-b.gc)-(a.gp-a.gc));
+ document.getElementById("detalhe").innerHTML=`
+ <section class="card">
+ <h2>${escapar(c.nome)}</h2>
+ <h3>CLASSIFICAÇÃO</h3>
+ <div style="overflow-x:auto"><table>
+ <tr><th>#</th><th>Jogador</th><th>PTS</th><th>V</th><th>GP</th><th>GC</th></tr>
+ ${stats.map((s,i)=>`<tr><td>${i+1}</td><td>${escapar(s.nome)}</td><td>${s.pontos}</td><td>${s.v}</td><td>${s.gp}</td><td>${s.gc}</td></tr>`).join("")}
+ </table></div>
+ <h3>PARTIDAS</h3>
+ ${c.partidas.map((p,i)=>`
+ <div class="card">
+ <b>${escapar(p.a)} × ${escapar(p.b)}</b>
+ <div class="actions">
+ <input id="ga${i}" type="number" min="0" placeholder="Gols ${escapar(p.a)}" value="${p.ga??""}">
+ <input id="gb${i}" type="number" min="0" placeholder="Gols ${escapar(p.b)}" value="${p.gb??""}">
+ <button onclick="resultado(${c.id},${i})">SALVAR PLACAR</button>
+ </div>
+ </div>`).join("")}
+ <h3>ARTILHARIA</h3>
+ ${stats.sort((a,b)=>b.gp-a.gp).map(s=>`<p>${escapar(s.nome)} — ${s.gp} gols</p>`).join("")}
+ <button onclick="exportar(${c.id})">EXPORTAR CAMPEONATO</button>
+ </section>`;
+}
+function resultado(id,i){
+ let c=campeonatos.find(x=>x.id===id);
+ let a=document.getElementById("ga"+i).value;
+ let b=document.getElementById("gb"+i).value;
+ if(a===""||b===""){alert("Preencha os dois placares.");return}
+ c.partidas[i].ga=Number(a);c.partidas[i].gb=Number(b);
+ salvar();abrir(id);
+}
+function exportar(id){
+ let c=campeonatos.find(x=>x.id===id);
+ let blob=new Blob([JSON.stringify(c,null,2)],{type:"application/json"});
+ let url=URL.createObjectURL(blob);
+ let a=document.createElement("a");a.href=url;a.download=c.nome+".json";a.click();
+ URL.revokeObjectURL(url);
+}
+atualizar();
+</script>
+</body>
+</html>
